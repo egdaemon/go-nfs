@@ -4,8 +4,8 @@ import (
 	"context"
 	"net"
 
+	"github.com/egdaemon/go-nfs"
 	"github.com/go-git/go-billy/v5"
-	"github.com/willscott/go-nfs"
 )
 
 // NewNullAuthHandler creates a handler for the provided filesystem
@@ -18,11 +18,13 @@ type NullAuthHandler struct {
 	fs billy.Filesystem
 }
 
-// Mount backs Mount RPC Requests, allowing for access control policies.
+// Mount backs Mount RPC Requests, allowing for access control policies. It offers AUTH_UNIX first, as
+// NFSv4's SECINFO does, so a client that takes the list literally sends the credential that gives
+// what it creates to the caller.
 func (h *NullAuthHandler) Mount(ctx context.Context, conn net.Conn, req nfs.MountRequest) (status nfs.MountStatus, hndl billy.Filesystem, auths []nfs.AuthFlavor) {
 	status = nfs.MountStatusOk
 	hndl = h.fs
-	auths = []nfs.AuthFlavor{nfs.AuthFlavorNull}
+	auths = []nfs.AuthFlavor{nfs.AuthFlavorUnix, nfs.AuthFlavorNull}
 	return
 }
 

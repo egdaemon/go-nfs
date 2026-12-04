@@ -16,7 +16,7 @@ func onSymlink(ctx context.Context, w *response, userHandle Handler) error {
 	if err != nil {
 		return &NFSStatusError{NFSStatusInval, err}
 	}
-	attrs, err := ReadSetFileAttributes(w.req.Body)
+	attrs, err := readCreateAttributes(w.req)
 	if err != nil {
 		return &NFSStatusError{NFSStatusInval, err}
 	}

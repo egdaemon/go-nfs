@@ -24,6 +24,7 @@ const (
 // Backing billy.FS doesn't support creation of
 // char, block, socket, or fifo pipe nodes
 func onMknod(ctx context.Context, w *response, userHandle Handler) error {
+	var attrs *SetFileAttributes
 	w.errorFmt = wccDataErrorFormatter
 	obj := DirOpArg{}
 	err := xdr.Read(w.req.Body, &obj)
@@ -73,7 +74,7 @@ func onMknod(ctx context.Context, w *response, userHandle Handler) error {
 	case FTYPE_NF3CHR:
 	case FTYPE_NF3BLK:
 		// read devicedata3 = {sattr3, specdata3}
-		attrs, err := ReadSetFileAttributes(w.req.Body)
+		attrs, err = readCreateAttributes(w.req)
 		if err != nil {
 			return &NFSStatusError{NFSStatusInval, err}
 		}
@@ -96,7 +97,7 @@ func onMknod(ctx context.Context, w *response, userHandle Handler) error {
 
 	case FTYPE_NF3SOCK:
 		// read sattr3
-		attrs, err := ReadSetFileAttributes(w.req.Body)
+		attrs, err = readCreateAttributes(w.req)
 		if err != nil {
 			return &NFSStatusError{NFSStatusInval, err}
 		}
@@ -109,7 +110,7 @@ func onMknod(ctx context.Context, w *response, userHandle Handler) error {
 
 	case FTYPE_NF3FIFO:
 		// read sattr3
-		attrs, err := ReadSetFileAttributes(w.req.Body)
+		attrs, err = readCreateAttributes(w.req)
 		if err != nil {
 			return &NFSStatusError{NFSStatusInval, err}
 		}

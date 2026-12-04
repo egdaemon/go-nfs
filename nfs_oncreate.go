@@ -29,11 +29,9 @@ func onCreate(ctx context.Context, w *response, userHandle Handler) error {
 	var attrs *SetFileAttributes
 	switch how {
 	case createModeUnchecked, createModeGuarded:
-		sattr, err := ReadSetFileAttributes(w.req.Body)
-		if err != nil {
+		if attrs, err = readCreateAttributes(w.req); err != nil {
 			return &NFSStatusError{NFSStatusInval, err}
 		}
-		attrs = sattr
 	case createModeExclusive:
 		// read createverf3
 		var verf [8]byte
