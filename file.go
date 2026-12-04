@@ -1,6 +1,7 @@
 package nfs
 
 import (
+	"bytes"
 	"errors"
 	"hash/fnv"
 	"io"
@@ -377,4 +378,38 @@ func ReadSetFileAttributes(r io.Reader) (*SetFileAttributes, error) {
 		attrs.SetMtime = t.Native()
 	}
 	return &attrs, nil
+}
+
+// readCreateAttributes reads the sattr3 of a request that creates a file. The file belongs to the
+// caller its AUTH_UNIX credential names, unless the client sets an owner, as it would on a server
+// that creates files as the calling user.
+func readCreateAttributes(req *request) (*SetFileAttributes, error) {
+	var (
+		// the leading fields of authsys_parms; the caller's other groups follow.
+		cred struct {
+			Stamp       uint32
+			MachineName string
+			UID         uint32
+			GID         uint32
+		}
+	)
+
+	attrs, err := ReadSetFileAttributes(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	if AuthFlavor(req.Header.Cred.Flavor) != AuthFlavorUnix {
+		return attrs, nil
+	}
+	if err = xdr.Read(bytes.NewReader(req.Header.Cred.Body), &cred); err != nil {
+		return nil, err
+	}
+
+	if attrs.SetUID == nil {
+		attrs.SetUID = &cred.UID
+	}
+	if attrs.SetGID == nil {
+		attrs.SetGID = &cred.GID
+	}
+	return attrs, nil
 }
