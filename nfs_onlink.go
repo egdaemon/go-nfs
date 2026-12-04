@@ -9,24 +9,31 @@ import (
 	"github.com/willscott/go-nfs-client/nfs/xdr"
 )
 
+// linkErrorFormatter answers a failed LINK with LINK3resfail: the file's post_op_attr, then the
+// directory's wcc_data.
+var linkErrorFormatter = errFormatterWithBody(make([]byte, 12))
+
 // Backing billy.FS doesn't support hard links
 func onLink(ctx context.Context, w *response, userHandle Handler) error {
-	w.errorFmt = wccDataErrorFormatter
-	obj := DirOpArg{}
-	err := xdr.Read(w.req.Body, &obj)
+	var (
+		obj    = DirOpArg{}
+		parent os.FileInfo
+		writer = bytes.NewBuffer([]byte{})
+	)
+
+	w.errorFmt = linkErrorFormatter
+	file, err := xdr.ReadOpaque(w.req.Body)
 	if err != nil {
 		return &NFSStatusError{NFSStatusInval, err}
 	}
-	attrs, err := ReadSetFileAttributes(w.req.Body)
-	if err != nil {
+	if err = xdr.Read(w.req.Body, &obj); err != nil {
 		return &NFSStatusError{NFSStatusInval, err}
 	}
 
-	target, err := xdr.ReadOpaque(w.req.Body)
+	_, filePath, err := userHandle.FromHandle(file)
 	if err != nil {
-		return &NFSStatusError{NFSStatusInval, err}
+		return &NFSStatusError{NFSStatusStale, err}
 	}
-
 	fs, path, err := userHandle.FromHandle(obj.Handle)
 	if err != nil {
 		return &NFSStatusError{NFSStatusStale, err}
@@ -40,54 +47,39 @@ func onLink(ctx context.Context, w *response, userHandle Handler) error {
 	}
 
 	newFilePath := fs.Join(append(path, string(obj.Filename))...)
-	if _, err := fs.Stat(newFilePath); err == nil {
+	if _, err = fs.Stat(newFilePath); err == nil {
 		return &NFSStatusError{NFSStatusExist, os.ErrExist}
 	}
-	if s, err := fs.Stat(fs.Join(path...)); err != nil {
+	if parent, err = fs.Stat(fs.Join(path...)); err != nil {
 		return &NFSStatusError{NFSStatusAccess, err}
-	} else if !s.IsDir() {
+	} else if !parent.IsDir() {
 		return &NFSStatusError{NFSStatusNotDir, nil}
 	}
 
-	fp := userHandle.ToHandle(fs, append(path, string(obj.Filename)))
 	changer := userHandle.Change(fs)
 	if changer == nil {
-		return &NFSStatusError{NFSStatusAccess, err}
+		return &NFSStatusError{NFSStatusAccess, os.ErrPermission}
 	}
 	cos, ok := changer.(UnixChange)
 	if !ok {
+		return &NFSStatusError{NFSStatusAccess, os.ErrPermission}
+	}
+
+	if err = cos.Link(fs.Join(filePath...), newFilePath); err != nil {
 		return &NFSStatusError{NFSStatusAccess, err}
 	}
 
-	err = cos.Link(string(target), newFilePath)
-	if err != nil {
-		return &NFSStatusError{NFSStatusAccess, err}
+	if err = xdr.Write(writer, uint32(NFSStatusOk)); err != nil {
+		return &NFSStatusError{NFSStatusServerFault, err}
 	}
-	if err := attrs.Apply(changer, fs, newFilePath); err != nil {
-		return &NFSStatusError{NFSStatusIO, err}
+	if err = WritePostOpAttrs(writer, tryStat(fs, filePath)); err != nil {
+		return &NFSStatusError{NFSStatusServerFault, err}
 	}
-
-	writer := bytes.NewBuffer([]byte{})
-	if err := xdr.Write(writer, uint32(NFSStatusOk)); err != nil {
+	if err = WriteWcc(writer, nil, tryStat(fs, path)); err != nil {
 		return &NFSStatusError{NFSStatusServerFault, err}
 	}
 
-	// "handle follows"
-	if err := xdr.Write(writer, uint32(1)); err != nil {
-		return &NFSStatusError{NFSStatusServerFault, err}
-	}
-	if err := xdr.Write(writer, fp); err != nil {
-		return &NFSStatusError{NFSStatusServerFault, err}
-	}
-	if err := WritePostOpAttrs(writer, tryStat(fs, append(path, string(obj.Filename)))); err != nil {
-		return &NFSStatusError{NFSStatusServerFault, err}
-	}
-
-	if err := WriteWcc(writer, nil, tryStat(fs, path)); err != nil {
-		return &NFSStatusError{NFSStatusServerFault, err}
-	}
-
-	if err := w.Write(writer.Bytes()); err != nil {
+	if err = w.Write(writer.Bytes()); err != nil {
 		return &NFSStatusError{NFSStatusServerFault, err}
 	}
 	return nil
