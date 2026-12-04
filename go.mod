@@ -1,4 +1,4 @@
-module github.com/willscott/go-nfs
+module github.com/egdaemon/go-nfs
 
 go 1.25.0
 

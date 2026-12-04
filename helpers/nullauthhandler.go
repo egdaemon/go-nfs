@@ -4,8 +4,8 @@ import (
 	"context"
 	"net"
 
+	"github.com/egdaemon/go-nfs"
 	"github.com/go-git/go-billy/v5"
-	"github.com/willscott/go-nfs"
 )
 
 // NewNullAuthHandler creates a handler for the provided filesystem

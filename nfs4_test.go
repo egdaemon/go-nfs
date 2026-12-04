@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egdaemon/go-nfs/helpers/memfs"
 	"github.com/go-git/go-billy/v5"
 	"github.com/willscott/go-nfs-client/nfs/xdr"
-	"github.com/willscott/go-nfs/helpers/memfs"
 )
 
 // nfs4TestOp is one operation of a test COMPOUND: its number and arguments.

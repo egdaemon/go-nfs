@@ -5,9 +5,9 @@ import (
 	"net"
 	"os"
 
+	nfs "github.com/egdaemon/go-nfs"
+	nfshelper "github.com/egdaemon/go-nfs/helpers"
 	osfs "github.com/go-git/go-billy/v5/osfs"
-	nfs "github.com/willscott/go-nfs"
-	nfshelper "github.com/willscott/go-nfs/helpers"
 )
 
 func main() {
